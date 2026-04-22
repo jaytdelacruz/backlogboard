@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Backlog Board</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root {
+  --bg: #f5f3ee;
+  --surface: #ffffff;
+  --surface2: #f0ede7;
+  --border: #ddd9d0;
+  --border2: #ccc8be;
+  --text: #1a1814;
+  --muted: #8a8070;
+  --todo-accent: #2d4bf7;
+  --todo-light: #eef0fe;
+  --todo-border: #c0c9fc;
+  --inprog-accent: #d97706;
+  --inprog-light: #fef8ec;
+  --inprog-border: #fcd88a;
+  --done-accent: #16a34a;
+  --done-light: #edfaf3;
+  --done-border: #86efac;
+  --syne: 'Syne', sans-serif;
+  --mono: 'DM Mono', monospace;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--syne);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* topographic bg lines */
+body::before {
+  content:'';
+  position:fixed;
+  inset:0;
+  background-image:
+    repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(0,0,0,0.03) 40px),
+    repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(0,0,0,0.015) 40px);
+  pointer-events:none;
+  z-index:0;
+}
+
+.app {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ── HEADER ── */
+.header {
+  padding: 28px 32px 20px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  border-bottom: 1.5px solid var(--border);
+  background: var(--bg);
+}
+
+.header-left h1 {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--text);
+  line-height: 1;
+}
+
+.header-left h1 span {
+  color: var(--todo-accent);
+}
+
+.header-sub {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 5px;
+  letter-spacing: 0.04em;
+}
+
+.total-badge {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 5px 14px;
+}
+
+.total-badge strong { color: var(--text); }
+
+/* ── PASTE PANEL ── */
+.paste-panel {
+  margin: 24px 32px 0;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  transition: box-shadow 0.2s;
+}
+
+.paste-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.paste-toggle-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.paste-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--todo-accent);
+}
+
+.paste-chevron {
+  color: var(--muted);
+  transition: transform 0.2s;
+}
+
+.paste-chevron.open { transform: rotate(180deg); }
+
+.paste-body {
+  padding: 0 20px 16px;
+  border-top: 1px solid var(--border);
+  display: none;
+}
+
+.paste-body.open { display: block; }
+
+textarea {
+  width: 100%;
+  margin-top: 14px;
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.8;
+  padding: 12px 16px;
+  resize: vertical;
+  min-height: 120px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+textarea::placeholder { color: var(--muted); }
+textarea:focus { border-color: var(--todo-accent); }
+
+.paste-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.btn {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 18px;
+  cursor: pointer;
+  transition: all 0.15s;
+  letter-spacing: 0.02em;
+}
+
+.btn-primary {
+  background: var(--todo-accent);
+  color: #fff;
+}
+.btn-primary:hover { opacity: 0.88; transform: translateY(-1px); }
+
+.btn-ghost {
+  background: transparent;
+  border: 1.5px solid var(--border2);
+  color: var(--muted);
+}
+.btn-ghost:hover { border-color: var(--text); color: var(--text); }
+
+/* ── BOARD ── */
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  padding: 24px 32px 40px;
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 900px) {
+  .board { grid-template-columns: 1fr; }
+  .header, .paste-panel { margin-left: 16px; margin-right: 16px; padding-left: 16px; padding-right: 16px; }
+  .board { padding: 16px; }
+}
+
+/* ── COLUMN ── */
+.column {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  min-height: 420px;
+  overflow: hidden;
+}
+
+.col-header {
+  padding: 16px 18px 12px;
+  border-bottom: 1.5px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.col-icon {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.col-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  flex: 1;
+}
+
+.col-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 20px;
+}
+
+/* column themes */
+.col-todo .col-icon     { background: var(--todo-accent); }
+.col-todo .col-title    { color: var(--todo-accent); }
+.col-todo .col-count    { background: var(--todo-light); color: var(--todo-accent); }
+.col-todo               { border-top: 3px solid var(--todo-accent); }
+
+.col-inprog .col-icon   { background: var(--inprog-accent); }
+.col-inprog .col-title  { color: var(--inprog-accent); }
+.col-inprog .col-count  { background: var(--inprog-light); color: var(--inprog-accent); }
+.col-inprog             { border-top: 3px solid var(--inprog-accent); }
+
+.col-done .col-icon     { background: var(--done-accent); }
+.col-done .col-title    { color: var(--done-accent); }
+.col-done .col-count    { background: var(--done-light); color: var(--done-accent); }
+.col-done               { border-top: 3px solid var(--done-accent); }
+
+/* ── CARD LIST ── */
+.card-list {
+  flex: 1;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 60px;
+}
+
+.card-list.drag-active {
+  background: rgba(45,75,247,0.03);
+}
+
+.card-list.drag-over {
+  outline: 2px dashed var(--todo-accent);
+  outline-offset: -4px;
+  border-radius: 10px;
+}
+
+/* ── CARD ── */
+.card {
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 13px;
+  cursor: grab;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+  position: relative;
+}
+
+.card:hover {
+  border-color: var(--border2);
+  box-shadow: 0 3px 12px rgba(0,0,0,0.07);
+  transform: translateY(-1px);
+}
+
+.card.dragging {
+  opacity: 0.35;
+  transform: scale(0.97);
+}
+
+.card.drop-target {
+  border-color: var(--todo-accent);
+  box-shadow: 0 0 0 2px rgba(45,75,247,0.15);
+}
+
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.card-grip {
+  color: var(--muted);
+  opacity: 0.4;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.card-text {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.col-done .card-text {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.card:hover .card-actions { opacity: 1; }
+
+.card-btn {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  transition: all 0.12s;
+  white-space: nowrap;
+}
+
+.card-btn:hover { color: var(--text); border-color: var(--border2); }
+
+.card-btn.move-forward {
+  background: var(--todo-light);
+  border-color: var(--todo-border);
+  color: var(--todo-accent);
+}
+
+.col-inprog .card-btn.move-forward {
+  background: var(--done-light);
+  border-color: var(--done-border);
+  color: var(--done-accent);
+}
+
+.card-btn.move-back {
+  background: var(--surface2);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.card-spacer { flex: 1; }
+
+.card-delete {
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+  line-height: 1;
+  transition: color 0.12s;
+}
+
+.card-delete:hover { color: #dc2626; }
+
+/* ── EMPTY STATE ── */
+.col-empty {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  padding: 30px 16px;
+  border: 1.5px dashed var(--border);
+  border-radius: 8px;
+  margin: 4px;
+  pointer-events: none;
+}
+
+/* ── QUICK ADD ── */
+.quick-add {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.quick-add-row {
+  display: flex;
+  gap: 6px;
+}
+
+.quick-input {
+  flex: 1;
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  border-radius: 7px;
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 7px 10px;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.quick-input::placeholder { color: var(--muted); }
+.quick-input:focus { border-color: var(--todo-accent); }
+
+.quick-add-btn {
+  background: var(--text);
+  color: var(--bg);
+  border: none;
+  border-radius: 7px;
+  font-family: var(--mono);
+  font-size: 18px;
+  font-weight: 300;
+  width: 32px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+  display: flex; align-items: center; justify-content: center;
+  padding-bottom: 2px;
+}
+
+.quick-add-btn:hover { opacity: 0.7; }
+
+/* ── TOAST ── */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(60px);
+  background: var(--text);
+  color: var(--bg);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 10px 20px;
+  border-radius: 8px;
+  transition: transform 0.3s cubic-bezier(.34,1.56,.64,1);
+  z-index: 999;
+  pointer-events: none;
+}
+
+.toast.show { transform: translateX(-50%) translateY(0); }
+
+/* scrollbar */
+.card-list::-webkit-scrollbar { width: 4px; }
+.card-list::-webkit-scrollbar-track { background: transparent; }
+.card-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <h1>Backlog <span>Board</span></h1>
+      <div class="header-sub">// drag cards or use buttons to move between columns</div>
+    </div>
+    <div class="total-badge">Total: <strong id="total-count">0</strong> items</div>
+  </div>
+
+  <!-- Paste Panel -->
+  <div class="paste-panel" style="margin:24px 32px 0;">
+    <div class="paste-toggle" onclick="togglePaste()">
+      <div class="paste-toggle-label">
+        <div class="paste-dot"></div>
+        Paste backlog items to load
+      </div>
+      <svg class="paste-chevron" id="paste-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <polyline points="6 9 12 15 18 9"/>
+      </svg>
+    </div>
+    <div class="paste-body" id="paste-body">
+      <textarea id="paste-input" placeholder="Paste items here, one per line.
+
+Example:
+Fix login bug
+Update employee form layout
+Design payroll report UI
+Add export to Excel feature"></textarea>
+      <div class="paste-actions">
+        <button class="btn btn-primary" onclick="loadItems()">Add to Board →</button>
+        <button class="btn btn-ghost" onclick="clearPaste()">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Board -->
+  <div class="board">
+
+    <!-- TO DO -->
+    <div class="column col-todo">
+      <div class="col-header">
+        <div class="col-icon"></div>
+        <div class="col-title">To Do</div>
+        <div class="col-count" id="count-todo">0</div>
+      </div>
+      <div class="card-list" id="list-todo"
+           ondragover="onColDragOver(event,'todo')"
+           ondragleave="onColDragLeave(event,'todo')"
+           ondrop="onColDrop(event,'todo')">
+        <div class="col-empty">No items yet</div>
+      </div>
+      <div class="quick-add">
+        <div class="quick-add-row">
+          <input class="quick-input" id="quick-todo" placeholder="Add item..." onkeydown="quickAdd(event,'todo')">
+          <button class="quick-add-btn" onclick="quickAddBtn('todo')">+</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- IN PROGRESS -->
+    <div class="column col-inprog">
+      <div class="col-header">
+        <div class="col-icon"></div>
+        <div class="col-title">In Progress</div>
+        <div class="col-count" id="count-inprog">0</div>
+      </div>
+      <div class="card-list" id="list-inprog"
+           ondragover="onColDragOver(event,'inprog')"
+           ondragleave="onColDragLeave(event,'inprog')"
+           ondrop="onColDrop(event,'inprog')">
+        <div class="col-empty">No items yet</div>
+      </div>
+      <div class="quick-add">
+        <div class="quick-add-row">
+          <input class="quick-input" id="quick-inprog" placeholder="Add item..." onkeydown="quickAdd(event,'inprog')">
+          <button class="quick-add-btn" onclick="quickAddBtn('inprog')">+</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- DONE -->
+    <div class="column col-done">
+      <div class="col-header">
+        <div class="col-icon"></div>
+        <div class="col-title">Done</div>
+        <div class="col-count" id="count-done">0</div>
+      </div>
+      <div class="card-list" id="list-done"
+           ondragover="onColDragOver(event,'done')"
+           ondragleave="onColDragLeave(event,'done')"
+           ondrop="onColDrop(event,'done')">
+        <div class="col-empty">No items yet</div>
+      </div>
+      <div class="quick-add">
+        <div class="quick-add-row">
+          <input class="quick-input" id="quick-done" placeholder="Add item..." onkeydown="quickAdd(event,'done')">
+          <button class="quick-add-btn" onclick="quickAddBtn('done')">+</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const COLS = ['todo','inprog','done'];
+const COL_LABELS = { todo:'To Do', inprog:'In Progress', done:'Done' };
+const FORWARD_LABEL = { todo:'→ Start', inprog:'→ Done' };
+const BACK_LABEL    = { inprog:'← To Do', done:'← In Progress' };
+
+let items = {}; // id → { id, text, col }
+let idSeq = 0;
+let dragId = null;
+
+function uid() { return 'c' + (++idSeq); }
+
+// ── PASTE TOGGLE
+function togglePaste() {
+  const body = document.getElementById('paste-body');
+  const chev = document.getElementById('paste-chevron');
+  const open = body.classList.toggle('open');
+  chev.classList.toggle('open', open);
+}
+
+function clearPaste() {
+  document.getElementById('paste-input').value = '';
+}
+
+function loadItems() {
+  const raw = document.getElementById('paste-input').value.trim();
+  if (!raw) return;
+  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+  lines.forEach(text => addItem(text, 'todo'));
+  document.getElementById('paste-input').value = '';
+  // collapse paste panel
+  document.getElementById('paste-body').classList.remove('open');
+  document.getElementById('paste-chevron').classList.remove('open');
+  showToast(`${lines.length} item${lines.length > 1 ? 's' : ''} added to To Do`);
+}
+
+// ── QUICK ADD
+function quickAdd(e, col) {
+  if (e.key === 'Enter') quickAddBtn(col);
+}
+
+function quickAddBtn(col) {
+  const inp = document.getElementById('quick-' + col);
+  const text = inp.value.trim();
+  if (!text) return;
+  addItem(text, col);
+  inp.value = '';
+  inp.focus();
+}
+
+// ── CORE
+function addItem(text, col) {
+  const id = uid();
+  items[id] = { id, text, col };
+  renderAll();
+}
+
+function moveItem(id, targetCol) {
+  if (!items[id]) return;
+  items[id].col = targetCol;
+  renderAll();
+}
+
+function deleteItem(id) {
+  delete items[id];
+  renderAll();
+}
+
+function renderAll() {
+  COLS.forEach(col => renderCol(col));
+  updateCounts();
+}
+
+function renderCol(col) {
+  const list = document.getElementById('list-' + col);
+  const colItems = Object.values(items).filter(i => i.col === col);
+
+  if (colItems.length === 0) {
+    list.innerHTML = '<div class="col-empty">No items yet</div>';
+    return;
+  }
+
+  list.innerHTML = '';
+  colItems.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.draggable = true;
+    card.dataset.id = item.id;
+
+    const hasForward = col !== 'done';
+    const hasBack    = col !== 'todo';
+
+    card.innerHTML = `
+      <div class="card-top">
+        <svg class="card-grip" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/>
+          <circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/>
+          <circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/>
+        </svg>
+        <div class="card-text">${escHtml(item.text)}</div>
+      </div>
+      <div class="card-actions">
+        ${hasBack    ? `<button class="card-btn move-back"    onclick="moveItem('${item.id}','${COLS[COLS.indexOf(col)-1]}')">${BACK_LABEL[col]}</button>` : ''}
+        ${hasForward ? `<button class="card-btn move-forward" onclick="moveItem('${item.id}','${COLS[COLS.indexOf(col)+1]}')">${FORWARD_LABEL[col]}</button>` : ''}
+        <div class="card-spacer"></div>
+        <button class="card-delete" onclick="deleteItem('${item.id}')" title="Delete">✕</button>
+      </div>
+    `;
+
+    card.addEventListener('dragstart', e => {
+      dragId = item.id;
+      setTimeout(() => card.classList.add('dragging'), 0);
+      e.dataTransfer.effectAllowed = 'move';
+    });
+
+    card.addEventListener('dragend', () => {
+      card.classList.remove('dragging');
+      dragId = null;
+    });
+
+    card.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      document.querySelectorAll('.card').forEach(c => c.classList.remove('drop-target'));
+      if (card.dataset.id !== dragId) card.classList.add('drop-target');
+    });
+
+    card.addEventListener('dragleave', () => card.classList.remove('drop-target'));
+
+    card.addEventListener('drop', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      card.classList.remove('drop-target');
+      if (!dragId || dragId === item.id) return;
+
+      // reorder within same col, or move to this col
+      const srcItem = items[dragId];
+      if (!srcItem) return;
+
+      // move to this column
+      srcItem.col = col;
+
+      // reorder: insert before this card
+      const colItems = Object.values(items).filter(i => i.col === col && i.id !== dragId);
+      const targetIdx = colItems.findIndex(i => i.id === item.id);
+
+      // rebuild order by manipulating object entries
+      const allOtherCols = Object.values(items).filter(i => i.col !== col);
+      const reordered = [...colItems];
+      if (targetIdx >= 0) reordered.splice(targetIdx, 0, srcItem);
+      else reordered.push(srcItem);
+
+      // rebuild items in new order
+      const newItems = {};
+      [...allOtherCols, ...reordered].forEach(i => { newItems[i.id] = i; });
+      Object.assign(items, newItems);
+      // remove keys not in newItems
+      Object.keys(items).forEach(k => { if (!newItems[k]) delete items[k]; });
+
+      renderAll();
+    });
+
+    list.appendChild(card);
+  });
+}
+
+function updateCounts() {
+  let total = 0;
+  COLS.forEach(col => {
+    const n = Object.values(items).filter(i => i.col === col).length;
+    document.getElementById('count-' + col).textContent = n;
+    total += n;
+  });
+  document.getElementById('total-count').textContent = total;
+}
+
+// ── COL DROP (drop on empty space in column)
+function onColDragOver(e, col) {
+  e.preventDefault();
+  document.getElementById('list-' + col).classList.add('drag-over');
+}
+
+function onColDragLeave(e, col) {
+  const list = document.getElementById('list-' + col);
+  if (!list.contains(e.relatedTarget)) list.classList.remove('drag-over');
+}
+
+function onColDrop(e, col) {
+  e.preventDefault();
+  document.getElementById('list-' + col).classList.remove('drag-over');
+  if (!dragId) return;
+  if (e.target.closest('.card')) return; // handled by card drop
+  if (items[dragId]) {
+    items[dragId].col = col;
+    renderAll();
+  }
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// init
+renderAll();
+</script>
+</body>
+</html>
